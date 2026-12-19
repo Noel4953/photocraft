@@ -11,16 +11,34 @@ on:
         default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      # Some nested actions in the shared workflow still follow main.
+      - name: Stop if upstream has moved since review
+        env:
+          EXPECTED: 9a8686aeff8bde18f1cdca020114ef17cabf57f7
+        run: |
+          actual=$(git ls-remote --exit-code https://github.com/storytold/craft-common-actions.git refs/heads/main | cut -f1)
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::Review upstream actions and refresh both release pins."
+            exit 1
+          fi
+
   release:
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/release.yml@main
+    needs: check-upstream
+    permissions:
+      contents: write
+    uses: storytold/craft-common-actions/.github/workflows/release.yml@9a8686aeff8bde18f1cdca020114ef17cabf57f7
     with:
       app-name: photocraft
       app-title: PhotoCraft
