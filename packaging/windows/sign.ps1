@@ -56,7 +56,7 @@ if (-not $haveCert -and -not $haveAzure) {
 
 $script:SignTool = Find-SignTool
 $common = @('sign', '/v', '/fd', 'SHA256', '/td', 'SHA256', '/d', 'PhotoCraft', '/du', 'https://github.com/storytold/photocraft')
-$tmp = Join-Path ([IO.Path]::GetTempPath()) "photocraft-sign-$PID"
+$tmp = Join-Path ([IO.Path]::GetTempPath()) "photocraft-sign-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
 try {
@@ -74,11 +74,15 @@ try {
     # The dlib authenticates with DefaultAzureCredential, which reads AZURE_TENANT_ID,
     # AZURE_CLIENT_ID and AZURE_CLIENT_SECRET from the environment.
     $pkg = Join-Path $tmp 'trusted-signing.zip'
-    Invoke-WebRequest -Uri 'https://www.nuget.org/api/v2/package/Microsoft.Trusted.Signing.Client' -OutFile $pkg
-    Expand-Archive -Path $pkg -DestinationPath (Join-Path $tmp 'client') -Force
-    $dlib = Get-ChildItem -Path (Join-Path $tmp 'client') -Recurse -Filter Azure.CodeSigning.Dlib.dll |
-      Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
-    if (-not $dlib) { throw 'Azure.CodeSigning.Dlib.dll not found in Microsoft.Trusted.Signing.Client' }
+    $version = '1.0.95'
+    $expected = '3BFCF1E0A3CB42AF1692F0A8ED45C15DE070C2DE86F28A59B2795D904D8A920F'
+    $id = 'microsoft.trusted.signing.client'
+    Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.$version.nupkg" -OutFile $pkg
+    if ((Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash -ne $expected) {
+      throw 'Signing client SHA-256 mismatch'
+    }
+    Expand-Archive -LiteralPath $pkg -DestinationPath (Join-Path $tmp 'client')
+    $dlib = Get-Item -LiteralPath (Join-Path $tmp 'client/bin/x64/Azure.CodeSigning.Dlib.dll')
     $metadata = Join-Path $tmp 'metadata.json'
     @{
       Endpoint               = $env:AZURE_SIGNING_ENDPOINT
